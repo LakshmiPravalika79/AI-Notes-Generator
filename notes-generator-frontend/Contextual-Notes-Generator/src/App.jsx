@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Markdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
@@ -11,6 +11,56 @@ const App = () => {
   const [fileName, setFileName] = useState('');
   const [isNotes, setIsNotes] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [processingStep, setProcessingStep] = useState('');
+  const [showResult, setShowResult] = useState(false);
+  const [fileType, setFileType] = useState('');
+  const [fileSize, setFileSize] = useState('');
+  const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
+
+  // Mouse tracking for interactive effects
+  useEffect(() => {
+    const handleMouseMove = (e) => {
+      setMousePosition({ x: e.clientX, y: e.clientY });
+    };
+    window.addEventListener('mousemove', handleMouseMove);
+    return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, []);
+
+  // Progress simulation for better UX
+  useEffect(() => {
+    if (loading) {
+      setProgress(0);
+      setShowResult(false);
+      const steps = [
+        { step: '🚀 Uploading file...', duration: 1000 },
+        { step: '📖 Extracting content...', duration: 2000 },
+        { step: '🖼️ Processing images...', duration: 3000 },
+        { step: '🤖 Analyzing with AI...', duration: 2000 },
+        { step: '✨ Generating output...', duration: 1000 }
+      ];
+
+      let currentStep = 0;
+      let currentProgress = 0;
+
+      const progressInterval = setInterval(() => {
+        if (currentStep < steps.length) {
+          setProcessingStep(steps[currentStep].step);
+          const increment = 100 / steps.length;
+          currentProgress = Math.min(currentProgress + increment / 10, (currentStep + 1) * increment);
+          setProgress(currentProgress);
+
+          if (currentProgress >= (currentStep + 1) * increment) {
+            currentStep++;
+          }
+        } else {
+          clearInterval(progressInterval);
+        }
+      }, 100);
+
+      return () => clearInterval(progressInterval);
+    }
+  }, [loading]);
 
   const handleFileChange = (event) => {
     const file = event.target.files[0];
@@ -18,6 +68,33 @@ const App = () => {
       setSelectedFile(file);
       setFileName(file.name);
       setResult('');
+      setShowResult(false);
+      
+      // Get file info
+      const extension = file.name.split('.').pop().toUpperCase();
+      const size = (file.size / 1024 / 1024).toFixed(2);
+      setFileType(extension);
+      setFileSize(`${size} MB`);
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      const file = e.dataTransfer.files[0];
+      setSelectedFile(file);
+      setFileName(file.name);
+      setResult('');
+      setShowResult(false);
+      
+      // Get file info
+      const extension = file.name.split('.').pop().toUpperCase();
+      const size = (file.size / 1024 / 1024).toFixed(2);
+      setFileType(extension);
+      setFileSize(`${size} MB`);
     }
   };
 
@@ -31,18 +108,6 @@ const App = () => {
     }
   };
 
-  const handleDrop = function (e) {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragActive(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0];
-      setSelectedFile(file);
-      setFileName(file.name);
-      setResult('');
-    }
-  };
-
   const sendFile = async (endpoint) => {
     if (!selectedFile) {
       setResult('Please select a file first.');
@@ -51,6 +116,8 @@ const App = () => {
 
     setLoading(true);
     setResult('');
+    setProgress(0);
+    setProcessingStep('Initializing...');
 
     const formData = new FormData();
     formData.append('file', selectedFile);
@@ -69,11 +136,25 @@ const App = () => {
 
       const data = await response.json();
       setResult(data.result);
+      setProgress(100);
+      setProcessingStep('Complete!');
+      
+      // Show result with animation delay
+      setTimeout(() => {
+        setShowResult(true);
+      }, 500);
+      
     } catch (error) {
       console.error('Fetch error:', error);
       setResult(`Error: ${error.message}`);
+      setProcessingStep('Error occurred');
+      setTimeout(() => {
+        setShowResult(true);
+      }, 500);
     } finally {
-      setLoading(false);
+      setTimeout(() => {
+        setLoading(false);
+      }, 1000);
     }
   };
 
@@ -90,37 +171,65 @@ const App = () => {
   const renderResult = () => {
     if (loading) {
       return (
-        <div className="flex flex-col items-center justify-center p-8 text-center text-gray-400">
-          <div className="w-16 h-16 border-4 border-t-4 border-t-blue-500 border-gray-700 rounded-full animate-spin"></div>
-          <p className="mt-4 text-xl font-light">Processing insights...</p>
+        <div className="flex items-center justify-center py-12">
+          <div className="text-center space-y-4">
+            <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
+            <p className="text-gray-400">Processing your document...</p>
+          </div>
         </div>
       );
     }
 
     if (!result) {
       return (
-        <div className="text-center text-gray-500 p-8">
-          <h3 className="text-2xl font-bold mb-2 text-gray-300">Start your transformation.</h3>
-          <p className="text-lg font-light">Upload a document to generate structured notes or a compelling presentation.</p>
+        <div className="flex items-center justify-center py-12">
+          <div className="text-center space-y-4">
+            <div className="w-12 h-12 glass rounded-full flex items-center justify-center mx-auto">
+            </div>
+            <div>
+              <p className="text-lg font-semibold text-white mb-2">Ready to transform your document</p>
+              <p className="text-sm text-gray-400">Upload a file and click generate to get started</p>
+            </div>
+          </div>
         </div>
       );
     }
 
     if (typeof result === 'string' && result.startsWith('Error:')) {
-      return <div className="text-red-500 font-bold text-center text-lg p-4">{result.replace('Error: ', '')}</div>;
+      return (
+        <div className="glass border border-red-400/30 rounded-2xl p-6 text-center">
+          <div className="flex items-center justify-center space-x-3 text-red-400">
+            <span className="font-semibold text-lg">{result.replace('Error: ', '')}</span>
+          </div>
+        </div>
+      );
     }
 
     if (!isNotes && Array.isArray(result)) {
       return (
-        <div className="space-y-8 p-6">
+        <div className="space-y-6">
+          <div className="text-center mb-8">
+            <h3 className="text-2xl font-bold text-white mb-2">🎯 Presentation Outline</h3>
+            <p className="text-gray-400">{result.length} professional slides generated</p>
+          </div>
           {result.map((slide, index) => (
-            <div key={index} className="bg-gray-800 p-8 rounded-xl shadow-lg border border-gray-700 transition-transform duration-300 transform hover:scale-[1.02] hover:shadow-2xl">
-              <h2 className="text-2xl font-bold mb-4 text-white">{slide.title}</h2>
-              <ul className="list-disc pl-6 space-y-2 text-gray-300">
-                {Array.isArray(slide.bullets) && slide.bullets.map((bullet, bulletIndex) => (
-                  <li key={bulletIndex} className="text-base leading-relaxed">{bullet}</li>
-                ))}
-              </ul>
+            <div key={index} className="glass rounded-2xl p-8 hover:bg-white/20 transition-all duration-300 card-hover">
+              <div className="flex items-start space-x-6">
+                <div className="flex-shrink-0 w-12 h-12 btn-gradient rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-lg">
+                  {index + 1}
+                </div>
+                <div className="flex-1">
+                  <h3 className="text-xl font-bold text-white mb-4 leading-tight">{slide.title}</h3>
+                  <ul className="space-y-3">
+                    {Array.isArray(slide.bullets) && slide.bullets.map((bullet, bulletIndex) => (
+                      <li key={bulletIndex} className="flex items-start space-x-3 text-gray-200">
+                        <div className="w-2 h-2 bg-gradient-to-r from-purple-400 to-pink-400 rounded-full mt-2 flex-shrink-0"></div>
+                        <span className="leading-relaxed">{bullet}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
             </div>
           ))}
         </div>
@@ -128,107 +237,302 @@ const App = () => {
     }
 
     return (
-      <div className="prose prose-invert max-w-none text-gray-200">
-        <Markdown rehypePlugins={[rehypeRaw]} components={{
-          code({ node, inline, className, children, ...props }) {
-            const match = /language-(\w+)/.exec(className || '');
-            return !inline && match ? (
-              <SyntaxHighlighter
-                style={vscDarkPlus}
-                language={match[1]}
-                PreTag="div"
-                {...props}
-              >
-                {String(children).replace(/\n$/, '')}
-              </SyntaxHighlighter>
-            ) : (
-              <code className={className} {...props}>
-                {children}
-              </code>
-            );
-          },
-        }}>
-          {result}
-        </Markdown>
+      <div className="max-h-96 overflow-y-auto pr-4 custom-scrollbar">
+        <div className="prose prose-invert prose-lg max-w-none text-gray-200">
+          <Markdown 
+            rehypePlugins={[rehypeRaw]} 
+            components={{
+              code({ node, inline, className, children, ...props }) {
+                const match = /language-(\w+)/.exec(className || '');
+                return !inline && match ? (
+                  <SyntaxHighlighter
+                    style={vscDarkPlus}
+                    language={match[1]}
+                    PreTag="div"
+                    className="rounded-xl !bg-black/40 !backdrop-blur-md"
+                    {...props}
+                  >
+                    {String(children).replace(/\n$/, '')}
+                  </SyntaxHighlighter>
+                ) : (
+                  <code className="bg-purple-500/20 text-purple-300 px-2 py-1 rounded-lg text-sm border border-purple-500/30" {...props}>
+                    {children}
+                  </code>
+                );
+              },
+              blockquote: ({ children }) => (
+                <blockquote className="border-l-4 border-purple-400 pl-6 italic text-gray-300 my-6 glass rounded-r-xl p-4">
+                  {children}
+                </blockquote>
+              ),
+            }}
+          >
+            {result}
+          </Markdown>
+        </div>
       </div>
     );
   };
 
   return (
-    <div className="min-h-screen p-6 sm:p-8 bg-gradient-to-br from-gray-950 to-gray-800 text-gray-100 font-sans flex flex-col items-center justify-center relative overflow-hidden">
-      {/* Subtle Background Pattern */}
-      <div className="absolute inset-0 z-0 opacity-5">
-        <svg className="h-full w-full" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-              <path d="M0 0H32V32H0V0ZM16 0H16V32M0 16H32V16" fill="none" stroke="currentColor" strokeOpacity="0.1" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#grid)" />
-        </svg>
+    <div className="min-h-screen text-white font-['Inter'] relative overflow-hidden">
+      {/* Dynamic Background */}
+      <div className="absolute inset-0 bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900"></div>
+      
+      {/* Interactive Mouse Effect */}
+      <div 
+        className="absolute inset-0 opacity-30 pointer-events-none"
+        style={{
+          background: `radial-gradient(600px circle at ${mousePosition.x}px ${mousePosition.y}px, rgba(139, 92, 246, 0.4), transparent 40%)`
+        }}
+      />
+      
+      {/* Floating Elements */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute -top-40 -right-40 w-96 h-96 bg-purple-400 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-float"></div>
+        <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-blue-400 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-float-delayed"></div>
+        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-indigo-400 rounded-full mix-blend-multiply filter blur-3xl opacity-15 animate-pulse-slow"></div>
       </div>
 
-      <div className="w-full max-w-4xl p-6 sm:p-12 bg-gray-900/90 backdrop-blur-md rounded-3xl shadow-2xl space-y-8 relative z-10 border border-gray-700">
-        <header className="text-center mb-8">
-          <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-white leading-tight">
-            AI Document <span className="text-blue-400">Transformer</span>
-          </h1>
-          <p className="mt-3 text-lg text-gray-400 max-w-prose mx-auto font-light">
-            Leverage intelligent algorithms to effortlessly convert your documents into structured notes and dynamic presentations.
-          </p>
+      {/* Grid Pattern */}
+      <div className="absolute inset-0 opacity-5">
+        <div className="h-full w-full bg-[linear-gradient(rgba(255,255,255,.1)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.1)_1px,transparent_1px)] bg-[size:50px_50px] animate-grid-move"></div>
+      </div>
+
+      <div className="relative z-10 min-h-screen flex flex-col">
+        {/* Header */}
+        <header className="text-center py-16 px-6">
+          <div className="mb-12">
+            <h1 className="text-6xl md:text-8xl font-black mb-6 animate-gradient-x bg-gradient-to-r from-purple-400 via-pink-400 to-indigo-400 bg-clip-text text-transparent">
+              AI Document Transformer
+            </h1>
+            <div className="w-32 h-1 bg-gradient-to-r from-purple-400 to-pink-400 mx-auto rounded-full mb-8 animate-pulse"></div>
+            <p className="text-2xl text-gray-300 max-w-4xl mx-auto leading-relaxed font-light">
+              Transform any document into{' '}
+              <span className="font-semibold text-purple-300">structured notes</span>{' '}
+              or{' '}
+              <span className="font-semibold text-blue-300">dynamic presentations</span>{' '}
+              using cutting-edge AI
+            </p>
+          </div>
         </header>
 
-        <main className="space-y-8">
-          <label
-            htmlFor="file-upload"
-            className={`w-full p-8 text-center cursor-pointer border-4 border-dashed rounded-2xl transition-all duration-300 ease-in-out
-              ${dragActive ? 'border-blue-500 bg-blue-900/10 scale-[1.01]' : 'border-gray-700 hover:border-blue-600 hover:bg-gray-800'}`}
-            onDragEnter={handleDrag}
-            onDragLeave={handleDrag}
-            onDragOver={handleDrag}
-            onDrop={handleDrop}
-          >
-            <input id="file-upload" type="file" className="hidden" onChange={handleFileChange} accept=".pdf, .txt, .ppt, .pptx" />
-            <div className="flex flex-col items-center justify-center space-y-4">
-              <svg className="w-12 h-12 text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
-              </svg>
-              {fileName ? (
-                <p className="text-lg font-medium text-white animate-fade-in">{`Selected: ${fileName}`}</p>
-              ) : (
-                <>
-                  <p className="text-gray-400 text-lg"><span className="font-bold text-blue-300">Drag & Drop</span> your file here or <span className="font-bold text-blue-300">Click to Browse</span></p>
-                  <p className="text-sm text-gray-500 mt-1">PDF, TXT, PPT, or PPTX files (max 10MB)</p>
-                </>
-              )}
-            </div>
-          </label>
+        {/* Main Content Grid */}
+        <main className="flex-1 px-6 pb-16">
+          <div className="max-w-7xl mx-auto">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
+              
+              {/* Upload Card */}
+              <div className="lg:col-span-1">
+                <div className="glass rounded-3xl p-8 card-hover h-full">
+                  <div className="text-center mb-6">
+                    <div className="w-12 h-12 btn-gradient rounded-xl flex items-center justify-center mx-auto mb-4 animate-float">
+                    </div>
+                    <h2 className="text-2xl font-bold text-white mb-2">Upload Document</h2>
+                    <p className="text-gray-400 text-sm">PDF, TXT, PPT, PPTX, DOC, DOCX</p>
+                    <p className="text-gray-500 text-xs mt-1">Max size: 10MB</p>
+                  </div>
 
-          <div className="flex flex-col sm:flex-row justify-center items-center space-y-4 sm:space-y-0 sm:space-x-4">
-            <button
-              onClick={handleGenerateNotes}
-              className="w-full sm:w-auto px-8 py-3 rounded-full font-bold text-lg text-white bg-blue-600 hover:bg-blue-700 transition duration-300 transform hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
-              disabled={loading || !selectedFile}
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
-              <span>Generate Notes</span>
-            </button>
-            <button
-              onClick={handleGeneratePresentation}
-              className="w-full sm:w-auto px-8 py-3 rounded-full font-bold text-lg text-white bg-purple-600 hover:bg-purple-700 transition duration-300 transform hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
-              disabled={loading || !selectedFile}
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.75 17L9 20l-1 1h8l-1-1-1.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
-              <span>Generate Presentation</span>
-            </button>
+                  <label
+                    htmlFor="file-upload"
+                    className={`upload-zone ${dragActive ? 'drag-active' : ''} ${selectedFile ? 'border-green-400 bg-green-400/10' : ''} 
+                      block w-full p-8 text-center cursor-pointer rounded-2xl transition-all duration-300`}
+                    onDragEnter={handleDrag}
+                    onDragLeave={handleDrag}
+                    onDragOver={handleDrag}
+                    onDrop={handleDrop}
+                  >
+                    <input 
+                      id="file-upload" 
+                      type="file" 
+                      className="hidden" 
+                      onChange={handleFileChange} 
+                      accept=".pdf,.txt,.ppt,.pptx,.doc,.docx" 
+                    />
+                    
+                    {selectedFile ? (
+                      <div className="space-y-4">
+                        <div className="w-8 h-8 bg-green-500/20 rounded-lg flex items-center justify-center mx-auto">
+                        </div>
+                        <div>
+                          <p className="font-semibold text-white text-lg">{fileName}</p>
+                          <div className="flex justify-center space-x-3 mt-2">
+                            <span className="px-3 py-1 bg-blue-500/20 text-blue-300 rounded-full text-sm border border-blue-500/30">{fileType}</span>
+                            <span className="px-3 py-1 bg-purple-500/20 text-purple-300 rounded-full text-sm border border-purple-500/30">{fileSize}</span>
+                          </div>
+                        </div>
+                        <p className="text-gray-400 text-sm">Click to change file</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <div className="w-8 h-8 bg-purple-500/20 rounded-lg flex items-center justify-center mx-auto">
+                        </div>
+                        <div>
+                          <p className="font-semibold text-white">Drop your file here</p>
+                          <p className="text-gray-400 text-sm">or click to browse</p>
+                        </div>
+                      </div>
+                    )}
+                  </label>
+                </div>
+              </div>
+
+              {/* Smart Notes Generator Card */}
+              <div className="lg:col-span-1">
+                <div className="glass rounded-3xl p-8 card-hover h-full relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-orange-400 to-red-500 rounded-full filter blur-3xl opacity-20 animate-pulse"></div>
+                  
+                  <div className="relative">
+                    <div className="flex items-center mb-6">
+                      <div className="w-8 h-8 bg-gradient-to-r from-orange-500 to-red-500 rounded-lg flex items-center justify-center mr-3">
+                      </div>
+                      <h2 className="text-xl font-bold text-white">Smart Notes Generator</h2>
+                    </div>
+                    
+                    <p className="text-gray-300 mb-6 leading-relaxed">
+                      Transform documents into concise, organized notes with key points highlighted.
+                    </p>
+                    
+                    <div className="space-y-3 mb-8">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-2 h-2 bg-green-400 rounded-full"></div>
+                        <span className="text-sm text-gray-300">Automatic summarization</span>
+                      </div>
+                      <div className="flex items-center space-x-3">
+                        <div className="w-2 h-2 bg-green-400 rounded-full"></div>
+                        <span className="text-sm text-gray-300">Key concept extraction</span>
+                      </div>
+                      <div className="flex items-center space-x-3">
+                        <div className="w-2 h-2 bg-green-400 rounded-full"></div>
+                        <span className="text-sm text-gray-300">Custom organization</span>
+                      </div>
+                    </div>
+                    
+                    <button
+                      onClick={handleGenerateNotes}
+                      disabled={loading || !selectedFile}
+                      className="w-full btn-gradient text-white font-semibold py-4 px-6 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 hover:shadow-lg"
+                    >
+                      {loading && isNotes ? 'Generating...' : 'Generate Notes'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Presentation Creator Card */}
+              <div className="lg:col-span-1">
+                <div className="glass rounded-3xl p-8 card-hover h-full relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-purple-400 to-pink-500 rounded-full filter blur-3xl opacity-20 animate-pulse animation-delay-1000"></div>
+                  
+                  <div className="relative">
+                    <div className="flex items-center mb-6">
+                      <div className="w-8 h-8 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg flex items-center justify-center mr-3">
+                      </div>
+                      <h2 className="text-xl font-bold text-white">Presentation Creator</h2>
+                    </div>
+                    
+                    <p className="text-gray-300 mb-6 leading-relaxed">
+                      Instantly convert any document into professional slide presentations.
+                    </p>
+                    
+                    <div className="space-y-3 mb-8">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-2 h-2 bg-green-400 rounded-full"></div>
+                        <span className="text-sm text-gray-300">Beautiful templates</span>
+                      </div>
+                      <div className="flex items-center space-x-3">
+                        <div className="w-2 h-2 bg-green-400 rounded-full"></div>
+                        <span className="text-sm text-gray-300">Auto-generated visuals</span>
+                      </div>
+                      <div className="flex items-center space-x-3">
+                        <div className="w-2 h-2 bg-green-400 rounded-full"></div>
+                        <span className="text-sm text-gray-300">Export ready formats</span>
+                      </div>
+                    </div>
+                    
+                    <button
+                      onClick={handleGeneratePresentation}
+                      disabled={loading || !selectedFile}
+                      className="w-full btn-gradient text-white font-semibold py-4 px-6 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 hover:shadow-lg"
+                    >
+                      {loading && !isNotes ? 'Creating...' : 'Create Presentation'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Loading State */}
+            {loading && (
+              <div className="glass rounded-3xl p-12 mb-8 text-center animate-fade-in">
+                <div className="space-y-8">
+                  <div className="relative">
+                    <div className="w-16 h-16 border-4 border-purple-500/30 rounded-full animate-spin mx-auto"></div>
+                    <div className="absolute top-0 left-0 w-16 h-16 border-4 border-transparent border-t-purple-500 rounded-full animate-spin mx-auto"></div>
+                    <div className="absolute top-2 left-2 w-12 h-12 bg-purple-500/20 rounded-full flex items-center justify-center mx-auto">
+                    </div>
+                  </div>
+                  
+                  <div className="space-y-4">
+                    <h3 className="text-2xl font-bold text-white">{processingStep}</h3>
+                    <div className="w-full bg-gray-700/50 rounded-full h-4 overflow-hidden">
+                      <div 
+                        className="h-full progress-gradient rounded-full transition-all duration-500 ease-out"
+                        style={{ width: `${progress}%` }}
+                      ></div>
+                    </div>
+                    <p className="text-lg text-gray-300">{Math.round(progress)}% Complete</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Results */}
+            {result && showResult && (
+              <div className={`glass rounded-3xl p-8 transition-all duration-700 transform ${showResult ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'}`}>
+                <div className="flex items-center justify-between mb-8">
+                  <h2 className="text-3xl font-bold text-white flex items-center space-x-4">
+                    <div className="w-8 h-8 bg-green-500/20 rounded-lg flex items-center justify-center">
+                    </div>
+                    <span>{isNotes ? '📝 Generated Notes' : '🎯 Generated Presentation'}</span>
+                  </h2>
+                  
+                  <button 
+                    onClick={() => navigator.clipboard.writeText(typeof result === 'string' ? result : JSON.stringify(result, null, 2))}
+                    className="px-6 py-3 glass hover:bg-white/20 text-blue-300 rounded-xl transition-all duration-200 flex items-center space-x-2 font-medium"
+                  >
+                    <span>Copy</span>
+                  </button>
+                </div>
+                
+                <div className="max-h-[60vh] overflow-y-auto custom-scrollbar">
+                  {renderResult()}
+                </div>
+              </div>
+            )}
+
+            {/* Call to Action */}
+            {!loading && !result && (
+              <div className="text-center mt-16">
+                <div className="glass rounded-3xl p-12 max-w-2xl mx-auto">
+                  <h3 className="text-3xl font-bold text-white mb-4">Ready to transform your documents?</h3>
+                  <p className="text-xl text-gray-300 mb-8">Upload a file to get started or try our demo document.</p>
+                  <div className="flex flex-col sm:flex-row gap-4 justify-center">
+                    <button 
+                      onClick={() => document.getElementById('file-upload').click()}
+                      className="btn-gradient text-white font-semibold py-4 px-8 rounded-xl hover:shadow-lg transition-all duration-300"
+                    >
+                      📁 Upload File
+                    </button>
+                    <button className="glass hover:bg-white/20 text-white font-semibold py-4 px-8 rounded-xl transition-all duration-300">
+                      🎯 Try Demo
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </main>
-
-        <hr className="border-gray-800 my-8" />
-
-        <div className="bg-gray-800 p-8 rounded-xl shadow-inner-lg min-h-[400px] max-h-[80vh] overflow-y-auto border border-gray-700">
-          {renderResult()}
-        </div>
       </div>
     </div>
   );
